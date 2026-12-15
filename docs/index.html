@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phishing Email Detector</title>
+<style>
+  body { margin: 0; font: 16px/1.5 "Segoe UI", Arial, sans-serif; color: #111; background: #fff; }
+  .page { max-width: 720px; margin: 40px auto; padding: 0 20px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .sub { color: #666; margin: 0 0 20px; }
+  textarea { width: 100%; box-sizing: border-box; height: 260px; padding: 10px; font: 14px/1.5 Consolas, monospace; border: 1px solid #bbb; }
+  .actions { display: flex; gap: 12px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  button { font: inherit; padding: 8px 22px; background: #111; color: #fff; border: 1px solid #111; cursor: pointer; }
+  button.second { background: #fff; color: #111; }
+  button:disabled { opacity: .5; cursor: wait; }
+  select { font: inherit; padding: 7px; border: 1px solid #bbb; background: #fff; }
+  hr { border: 0; border-top: 1px solid #ddd; margin: 28px 0; }
+  .verdict { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .verdict b { font-size: 28px; }
+  .verdict span { color: #666; }
+  .phishing { color: #c00; } .suspicious { color: #b36b00; } .legitimate { color: #080; } .unclear { color: #666; }
+  .why { margin: 4px 0 0; }
+  .truth { margin: 10px 0 0; padding: 8px 12px; background: #f4f4f4; }
+  h2 { font-size: 16px; margin: 22px 0 6px; }
+  ul { margin: 0; padding-left: 20px; }
+  li { margin: 4px 0; word-break: break-word; }
+  .muted { color: #666; }
+  footer { margin-top: 48px; font-size: 13px; color: #888; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Phishing Email Detector</h1>
+  <p class="sub">Paste an email and press Check, or press Random email.</p>
+
+  <textarea id="email" placeholder="Paste the email here..."></textarea>
+  <div class="actions">
+    <button id="check" disabled>Loading model...</button>
+    <button id="random" class="second" disabled>Random email</button>
+    <select id="examples"><option value="">Load an example...</option></select>
+  </div>
+
+  <div id="result"></div>
+
+  <footer id="footer"></footer>
+</div>
+
+<script src="detector.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let model = null, samples = {}, pool = null, truth = "";
+
+  function el(tag, attrs, text) {
+    const node = document.createElement(tag);
+    if (attrs) for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function show(r) {
+    const box = $("result");
+    box.replaceChildren(el("hr"));
+    if (r.verdict === "unclear") {
+      const v = el("div", { class: "verdict" });
+      v.append(el("b", { class: "unclear" }, "Not enough text"));
+      box.append(v, el("p", { class: "why" }, r.explanation));
+      return;
+    }
+    const v = el("div", { class: "verdict" });
+    v.append(el("b", { class: r.verdict }, r.verdict[0].toUpperCase() + r.verdict.slice(1)),
+             el("span", {}, (Math.round(r.prob * 1000) / 10) + "% phishing score"));
+    box.append(v, el("p", { class: "why" }, r.explanation));
+
+    if (truth) {
+      const flagged = r.verdict === "phishing" || r.verdict === "suspicious";
+      const right = flagged === (truth === "phishing");
+      const p = el("p", { class: "truth" }, "Real label in the dataset: ");
+      p.append(el("b", {}, truth[0].toUpperCase() + truth.slice(1) + "."), " ");
+      p.append(el("span", { class: right ? "legitimate" : "phishing" },
+                  right ? "The model got it right." : "The model got it wrong."));
+      box.append(p);
+    }
+
+    box.append(el("h2", {}, "Reasons"));
+    if (r.flags.length) {
+      const ul = el("ul");
+      for (const f of r.flags) ul.append(el("li", {}, f[2]));
+      box.append(ul);
+    } else {
+      box.append(el("p", { class: "muted" }, "No warning signs in the links, wording or sender."));
+    }
+    if (r.suspiciousWords.length && r.verdict !== "legitimate") {
+      box.append(el("h2", {}, "Words the model found suspicious"), el("p", {}, r.suspiciousWords.join(", ")));
+    }
+  }
+
+  function runCheck() {
+    const text = $("email").value;
+    if (!text.trim()) { $("result").replaceChildren(); return; }
+    show(Detector.check(text, model));
+  }
+
+  async function randomEmail() {
+    if (!pool) {
+      $("random").disabled = true;
+      pool = await (await fetch("random.json")).json();
+      $("random").disabled = false;
+    }
+    const [text, label] = pool[Math.floor(Math.random() * pool.length)];
+    $("email").value = text;
+    truth = label;
+    runCheck();
+    window.scrollTo({ top: $("result").offsetTop - 20, behavior: "smooth" });
+  }
+
+  $("check").onclick = runCheck;
+  $("random").onclick = randomEmail;
+  $("email").oninput = () => { truth = ""; };
+  $("examples").onchange = (e) => {
+    if (!e.target.value) return;
+    $("email").value = samples[e.target.value];
+    truth = "";
+    e.target.value = "";
+  };
+
+  (async () => {
+    try {
+      const [m, s] = await Promise.all([fetch("model.json").then((r) => r.json()),
+                                        fetch("samples.json").then((r) => r.json())]);
+      model = Detector.prepare(m);
+      samples = s;
+      for (const name of Object.keys(samples)) {
+        $("examples").append(el("option", { value: name }, name.split(".")[0].slice(3).replaceAll("_", " ")));
+      }
+      $("check").textContent = "Check";
+      $("check").disabled = false;
+      $("random").disabled = false;
+      const acc = Math.round(model.metrics.accuracy * 1000) / 10;
+      $("footer").textContent = `Model: ${model.name}. Test accuracy ${acc}% on emails it never saw. ` +
+        "Runs entirely in your browser: nothing you paste is sent anywhere.";
+    } catch (e) {
+      $("check").textContent = "Could not load the model";
+    }
+  })();
+</script>
+</body>
+</html>

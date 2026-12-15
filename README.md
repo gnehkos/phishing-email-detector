@@ -10,9 +10,18 @@ It combines two layers:
    urgent or money language, and, if the full email source is pasted, SPF / DKIM / DMARC and
    Reply-To checks.
 
+## Try it
+
+**https://gnehkos.github.io/phishing-email-detector/**
+
+Open the link, paste an email or press **Random email**, and press **Check**. Nothing to install.
+The detector runs inside your browser, so nothing you paste is sent anywhere.
+
 ---
 
-## Get it running
+## Run it on your own computer (optional)
+
+Only needed to retrain the model or run the Python version of the website.
 
 1. Install **Python 3** from python.org. During setup, tick **"Add Python to PATH"**.
 2. On this GitHub page click **Code > Download ZIP**, then unzip it (for example to the Desktop).
@@ -41,7 +50,9 @@ A black window opens and the detector opens in your browser by itself.
 
 | File | What it does |
 |---|---|
-| `app.py` + `templates/index.html` | The website |
+| `docs/` | The online website (GitHub Pages): `detector.js` repeats the Python prediction in JavaScript, `model.json` holds the trained weights |
+| `export_web.py` | Copies the trained model into `docs/` (`train.py` runs it automatically) |
+| `app.py` + `templates/index.html` | The same website in Python, for running on your own computer |
 | `train.py` | Trains 3 models, compares them, saves the best one and the charts |
 | `features.py` | The link, content and header checks. Used by both the model and the website |
 | `setup_env.py` | Lets `app.py` and `train.py` start with a double-click (installs packages the first time) |
@@ -107,4 +118,8 @@ Charts: `results/model_comparison.png` and `results/confusion_matrix.png`.
 ## Dataset
 
 "Phishing Email Detection" dataset (Kaggle), downloaded from its public mirror on Hugging Face:
-`zefang-liu/phishing-email-dataset`. It is not stored in this repository.
+`zefang-liu/phishing-email-dataset`. The full dataset is not stored in this repository; only 600 emails
+from its test part are included in `docs/random.json` for the Random email button.
+
+The JavaScript version was checked against the Python model on 1,011 emails: same verdicts and
+reasons on all of them, scores equal to within 0.0001 percentage points.

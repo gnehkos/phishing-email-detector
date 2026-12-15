@@ -281,6 +281,11 @@ def main():
 
     test_samples(best)
 
+    if "feats" in best.named_steps:  # keep the GitHub Pages website (docs/) in step with the model
+        print("\nUpdating the website files in docs/ ...")
+        import export_web
+        export_web.main()
+
 
 if __name__ == "__main__":
     import sys
