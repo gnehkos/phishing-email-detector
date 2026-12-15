@@ -69,7 +69,7 @@
   <footer id="footer"></footer>
 </div>
 
-<script src="detector.js"></script>
+<script src="detector.js?v=ea1e680de0"></script>
 <script>
   const $ = (id) => document.getElementById(id);
   let model = null, samples = {}, pool = null, truth = "";
@@ -127,13 +127,18 @@
   function runCheck() {
     const text = $("email").value;
     if (!text.trim()) { $("result").replaceChildren(el("p", { class: "placeholder" }, "The result appears here.")); return; }
-    show(Detector.check(text, model));
+    try {
+      show(Detector.check(text, model));
+    } catch (err) {
+      $("result").replaceChildren(el("p", { class: "phishing" },
+        "Something went wrong: " + err.message + ". Press Ctrl+F5 to reload the page."));
+    }
   }
 
   async function randomEmail() {
     if (!pool) {
       $("random").disabled = true;
-      pool = await (await fetch("random.json")).json();
+      pool = await (await fetch("random.json?v=ea1e680de0")).json();
       $("random").disabled = false;
     }
     const [text, label] = pool[Math.floor(Math.random() * pool.length)];
@@ -155,8 +160,8 @@
 
   (async () => {
     try {
-      const [m, s] = await Promise.all([fetch("model.json").then((r) => r.json()),
-                                        fetch("samples.json").then((r) => r.json())]);
+      const [m, s] = await Promise.all([fetch("model.json?v=ea1e680de0").then((r) => r.json()),
+                                        fetch("samples.json?v=ea1e680de0").then((r) => r.json())]);
       model = Detector.prepare(m);
       samples = s;
       for (const name of Object.keys(samples)) {

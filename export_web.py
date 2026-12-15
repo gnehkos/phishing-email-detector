@@ -9,6 +9,7 @@ Run after train.py (train.py also runs it automatically). Makes:
 """
 import json
 import random
+import sys
 from pathlib import Path
 
 import joblib
@@ -78,7 +79,26 @@ def export_random():
     return pool[:RANDOM_COUNT]
 
 
+def stamp_version():
+    """Browsers keep old copies of detector.js and model.json for a while. Putting a version
+    (a fingerprint of the files) into index.html makes them load the new copies after an update."""
+    import hashlib
+    import re
+    h = hashlib.sha1()
+    for name in ("detector.js", "model.json", "samples.json", "random.json"):
+        h.update((DOCS / name).read_bytes())
+    version = h.hexdigest()[:10]
+    page = DOCS / "index.html"
+    html = page.read_text(encoding="utf-8")
+    html = re.sub(r"\.(js|json)\?v=[0-9a-z]+", lambda m: f".{m.group(1)}?v={version}", html)
+    page.write_text(html, encoding="utf-8", newline="\n")
+    print(f"  docs/index.html    version {version}")
+
+
 def main():
+    if "--stamp" in sys.argv:  # only refresh the version after editing docs/ by hand
+        stamp_version()
+        return
     DOCS.mkdir(exist_ok=True)
     model = export_model()
     (DOCS / "model.json").write_text(json.dumps(model, separators=(",", ":")), encoding="utf-8")
@@ -89,6 +109,7 @@ def main():
     (DOCS / "random.json").write_text(json.dumps(pool, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     for name in ("model.json", "samples.json", "random.json"):
         print(f"  docs/{name:<13} {(DOCS / name).stat().st_size / 1e6:.1f} MB")
+    stamp_version()
 
 
 if __name__ == "__main__":

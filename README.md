@@ -21,18 +21,19 @@ The detector runs inside your browser, so nothing you paste is sent anywhere.
 
 ## Run it on your own computer (optional)
 
-Only needed to retrain the model or run the Python version of the website.
+Useful without internet, or to retrain the model.
 
 1. Install **Python 3** from python.org. During setup, tick **"Add Python to PATH"**.
 2. On this GitHub page click **Code > Download ZIP**, then unzip it (for example to the Desktop).
 3. Double-click **`app.py`**.
 
-A black window opens and the detector opens in your browser by itself.
+A black window opens and the detector opens in your browser by itself. It is **exactly the same page**
+as the website above (both show the `docs/` folder), so every update appears in both places.
+Nothing needs to be installed for this. **Close the black window** to stop it.
+If port 8000 is taken it uses the next free one; the black window shows the address.
 
-- **The first time** it installs what it needs and downloads the dataset (about 50 MB).
-  This takes 3-5 minutes and needs internet. After that it starts in a few seconds.
-- **Close the black window** to stop the detector.
-- If port 8000 is taken it uses the next free one; the black window shows the address.
+To retrain, double-click **`train.py`**. The first time it installs the machine learning packages and
+downloads the dataset (about 50 MB, 3-5 minutes, needs internet).
 
 ## Using the page
 
@@ -52,10 +53,10 @@ A black window opens and the detector opens in your browser by itself.
 |---|---|
 | `docs/` | The online website (GitHub Pages): `detector.js` repeats the Python prediction in JavaScript, `model.json` holds the trained weights |
 | `export_web.py` | Copies the trained model into `docs/` (`train.py` runs it automatically) |
-| `app.py` + `templates/index.html` | The same website in Python, for running on your own computer |
+| `app.py` | Opens the `docs/` website on your own computer |
 | `train.py` | Trains 3 models, compares them, saves the best one and the charts |
 | `features.py` | The link, content and header checks. Used by both the model and the website |
-| `setup_env.py` | Lets `app.py` and `train.py` start with a double-click (installs packages the first time) |
+| `setup_env.py` | Lets `train.py` start with a double-click (installs packages the first time) |
 | `samples/` | Test emails for the live demo |
 | `model/` | The trained model |
 | `results/` | Scores and charts for the slides |
@@ -111,7 +112,8 @@ Charts: `results/model_comparison.png` and `results/confusion_matrix.png`.
 
 - **Double-clicking `app.py` opens an editor instead of running**: right-click it > Open with > Python.
 - **`python` not found / nothing happens**: reinstall Python and tick "Add Python to PATH".
-- **Setup failed**: check the internet connection, then double-click `app.py` again.
+- **Setup failed** (train.py): check the internet connection, then double-click `train.py` again.
+- **Page looks old or the result stays empty**: press Ctrl+F5 to reload.
 - **Port in use**: another copy is still running. Close its black window.
 - **Never click the links in the sample emails.** They use reserved test addresses and made-up domains.
 
