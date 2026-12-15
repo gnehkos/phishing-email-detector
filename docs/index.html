@@ -39,6 +39,11 @@
   ul { margin: 0; padding-left: 20px; }
   li { margin: 4px 0; word-break: break-word; }
   .muted { color: #666; }
+  .check { display: grid; grid-template-columns: 96px 1fr; gap: 12px; padding: 10px 0; border-top: 1px solid #eee; }
+  .check p { margin: 0; color: #333; }
+  .check ul { margin: 4px 0 0; }
+  .tag { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; padding-top: 3px; }
+  .tag.ok { color: #080; } .tag.warn { color: #b36b00; } .tag.bad { color: #c00; } .tag.info { color: #888; }
   footer { margin-top: 10px; font-size: 13px; color: #888; }
 </style>
 </head>
@@ -89,7 +94,8 @@
     const v = el("div", { class: "verdict" });
     v.append(el("b", { class: r.verdict }, r.verdict[0].toUpperCase() + r.verdict.slice(1)),
              el("span", {}, (Math.round(r.prob * 1000) / 10) + "% phishing score"));
-    box.append(v, el("p", { class: "why" }, r.explanation));
+    const e = Detector.explain(r);
+    box.append(v, el("p", { class: "why" }, e.summary));
 
     if (truth) {
       const flagged = r.verdict === "phishing" || r.verdict === "suspicious";
@@ -101,16 +107,20 @@
       box.append(p);
     }
 
-    box.append(el("h2", {}, "Reasons"));
-    if (r.flags.length) {
-      const ul = el("ul");
-      for (const f of r.flags) ul.append(el("li", {}, f[2]));
-      box.append(ul);
-    } else {
-      box.append(el("p", { class: "muted" }, "No warning signs in the links, wording or sender."));
-    }
-    if (r.suspiciousWords.length && r.verdict !== "legitimate") {
-      box.append(el("h2", {}, "Words the model found suspicious"), el("p", {}, r.suspiciousWords.join(", ")));
+    box.append(el("h2", {}, "What was checked"));
+    const label = { ok: "OK", warn: "Warning", bad: "Danger", info: "Not checked" };
+    for (const c of e.checks) {
+      const row = el("div", { class: "check" });
+      row.append(el("span", { class: "tag " + c.status }, label[c.status]));
+      const body = el("div");
+      body.append(el("b", {}, c.title), el("p", {}, c.detail));
+      if (c.items.length) {
+        const ul = el("ul");
+        for (const item of c.items) ul.append(el("li", {}, item));
+        body.append(ul);
+      }
+      row.append(body);
+      box.append(row);
     }
   }
 

@@ -514,7 +514,8 @@
     }
     const prob = 1 / (1 + Math.exp(-z));
     const suspiciousWords = contrib.filter((c) => c[1] > 0).sort((a, b) => b[1] - a[1] || a[2] - b[2]).slice(0, 8).map((c) => c[0]);
-    return { prob, suspiciousWords };
+    const safeWords = contrib.filter((c) => c[1] < 0).sort((a, b) => a[1] - b[1] || a[2] - b[2]).slice(0, 8).map((c) => c[0]);
+    return { prob, suspiciousWords, safeWords };
   }
 
   // ---------------------------------------------------------------------------
@@ -540,15 +541,100 @@
 
   function check(raw, model) {
     const src = splitSource(raw);
-    const { prob, suspiciousWords } = predict(src.body, model);
+    const { prob, suspiciousWords, safeWords } = predict(src.body, model);
     const found = analyze(src.body, model.signals ? model.signals.names : []);
     const order = { Sender: 0, Links: 1, Content: 2 };
     const flags = src.flags.concat(found.flags).sort((a, b) => order[a[0]] - order[b[0]]);
     const [verdict, explanation] = decide(prob, src.flags.concat(found.flags), countWords(src.body), found.links.length > 0);
-    return { verdict, explanation, prob, flags, suspiciousWords, header: src.info };
+    return { verdict, explanation, prob, flags, suspiciousWords, safeWords, links: found.links, header: src.info };
   }
 
-  const API = { prepare, normalize, analyze, splitSource, predict, check, countWords };
+
+  // ---------------------------------------------------------------------------
+  // Plain-language explanation: one summary sentence + every check and its result
+  // status: ok | warn | bad | info
+  // ---------------------------------------------------------------------------
+  function explain(r) {
+    const pct = Math.round(r.prob * 1000) / 10;
+    const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+    const group = (g) => r.flags.filter((f) => f[0] === g);
+    const worst = (list) => (list.some((f) => f[1] === "high") ? "bad" : "warn");
+    const signs = r.flags.length;
+    const high = r.flags.filter((f) => f[1] === "high").length;
+    const checks = [];
+
+    // 1. the machine learning model
+    const wording = { title: "Wording (machine learning model)", items: [] };
+    if (r.prob >= 0.7) {
+      wording.status = "bad";
+      wording.detail = `Reads like the phishing emails the model learned from (${pct}% phishing score).`;
+    } else if (r.prob >= 0.4) {
+      wording.status = "warn";
+      wording.detail = `Mixed: partly like phishing, partly like normal email (${pct}% phishing score).`;
+    } else {
+      wording.status = "ok";
+      wording.detail = `Reads like normal email (${pct}% phishing score).`;
+    }
+    // show the words that support the verdict (the other direction confuses more than it explains)
+    if (r.prob >= 0.4 && r.suspiciousWords.length) {
+      wording.items.push("Words that made it look like phishing: " + r.suspiciousWords.slice(0, 6).join(", "));
+    } else if (r.prob < 0.4 && r.safeWords.length) {
+      wording.items.push("Words that made it look like normal email: " + r.safeWords.slice(0, 6).join(", "));
+    }
+    checks.push(wording);
+
+    // 2. links
+    const linkFlags = group("Links");
+    const hosts = [...new Set(r.links.map((l) => l.host))];
+    if (!hosts.length) {
+      checks.push({ title: "Links", status: "ok", detail: "No links in the email.", items: [] });
+    } else if (!linkFlags.length) {
+      checks.push({ title: "Links", status: "ok",
+        detail: `${plural(hosts.length, "link")}, nothing suspicious found: ${hosts.join(", ")}.`, items: [] });
+    } else {
+      checks.push({ title: "Links", status: worst(linkFlags),
+        detail: `${plural(hosts.length, "link")}, problems found:`, items: linkFlags.map((f) => f[2]) });
+    }
+
+    // 3. wording rules: pressure, requests, bait, files
+    const content = group("Content");
+    if (!content.length) {
+      checks.push({ title: "Pressure and requests", status: "ok", items: [],
+        detail: "No urgent threats, no requests for passwords or payment, no prize or money bait, no risky files." });
+    } else {
+      checks.push({ title: "Pressure and requests", status: worst(content), detail: "Found:", items: content.map((f) => f[2]) });
+    }
+
+    // 4. sender headers
+    const sender = group("Sender");
+    if (!r.header) {
+      checks.push({ title: "Sender", status: "info", items: [],
+        detail: "Not checked. Paste the full email source (in Gmail: More > Show original) to check SPF, DKIM, DMARC and the reply address." });
+    } else {
+      const a = r.header.auth;
+      const auth = `SPF ${a.spf}, DKIM ${a.dkim}, DMARC ${a.dmarc}`.toUpperCase();
+      if (!sender.length) {
+        checks.push({ title: "Sender", status: "ok", items: [], detail: `${auth}. The sender ${r.header.from} looks genuine.` });
+      } else {
+        checks.push({ title: "Sender", status: worst(sender), detail: `${auth}. Problems found:`, items: sender.map((f) => f[2]) });
+      }
+    }
+
+    // summary sentence
+    let summary;
+    if (r.verdict === "phishing") {
+      summary = "The wording strongly matches phishing emails" + (signs ? ` and ${plural(signs, "warning sign")} ${signs === 1 ? "was" : "were"} found.` : ".");
+    } else if (r.verdict === "suspicious" && r.prob >= 0.4) {
+      summary = "The model is unsure about the wording" + (signs ? ` and ${plural(signs, "warning sign")} ${signs === 1 ? "was" : "were"} found.` : ". Be careful with it.");
+    } else if (r.verdict === "suspicious") {
+      summary = `The wording looks normal, but ${plural(high, "high-risk sign")} ${high === 1 ? "was" : "were"} found. Do not click the links.`;
+    } else {
+      summary = "The wording reads like normal email and " + (signs ? "only minor warnings were found." : "no warning signs were found.");
+    }
+    return { summary, checks };
+  }
+
+  const API = { prepare, normalize, analyze, splitSource, predict, check, explain, countWords };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else root.Detector = API;
 })(typeof window !== "undefined" ? window : globalThis);
