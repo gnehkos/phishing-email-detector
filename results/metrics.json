@@ -1,0 +1,80 @@
+{
+  "results": {
+    "Naive Bayes (words)": {
+      "accuracy": 0.9616923956546598,
+      "precision": 0.9941027801179444,
+      "recall": 0.9028309104820199,
+      "f1": 0.946271050521251,
+      "roc_auc": 0.9984456828850864,
+      "confusion_matrix": [
+        [
+          2184,
+          7
+        ],
+        [
+          127,
+          1180
+        ]
+      ],
+      "train_seconds": 6.3
+    },
+    "Logistic Regression (words + letters)": {
+      "accuracy": 0.9908519153802172,
+      "precision": 0.9847908745247148,
+      "recall": 0.9908186687069626,
+      "f1": 0.9877955758962624,
+      "roc_auc": 0.9996123810385185,
+      "confusion_matrix": [
+        [
+          2171,
+          20
+        ],
+        [
+          12,
+          1295
+        ]
+      ],
+      "train_seconds": 42.3
+    },
+    "Hybrid (words + letters + link & security signals)": {
+      "accuracy": 0.9899942824471126,
+      "precision": 0.9832826747720365,
+      "recall": 0.990053557765876,
+      "f1": 0.9866565001906215,
+      "roc_auc": 0.9995690794608394,
+      "confusion_matrix": [
+        [
+          2169,
+          22
+        ],
+        [
+          13,
+          1294
+        ]
+      ],
+      "train_seconds": 79.3
+    }
+  },
+  "best": "Hybrid (words + letters + link & security signals)",
+  "signal_weights": {
+    "exclamation marks": 0.655,
+    "HTML form or script": 0.503,
+    "brand name on wrong domain": 0.268,
+    "link uses IP address": 0.243,
+    "unusual domain ending": 0.21,
+    "@ inside link": 0.105,
+    "urgent language": 0.102,
+    "money or prize language": 0.077,
+    "number of links": 0.066,
+    "most dots in a link host": 0.051,
+    "hyphens in link host": 0.044,
+    "risky attachment name": 0.022,
+    "link shortener": 0.0,
+    "lookalike domain": 0.0,
+    "link text does not match target": 0.0,
+    "asks for credentials": -0.114,
+    "brand mentioned, links go elsewhere": -0.127,
+    "longest link length": -0.272,
+    "links without https": -0.282
+  }
+}

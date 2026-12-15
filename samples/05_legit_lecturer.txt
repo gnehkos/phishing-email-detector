@@ -1,0 +1,12 @@
+Subject: Computer Security assignment 3 deadline
+
+Dear students,
+
+A reminder that Assignment 3 on network security is due next Monday at 11:59 pm.
+Please upload your report as a PDF on the course page. Late submissions lose 10% per day.
+
+The lab session on Thursday will cover firewall rules, so please install Wireshark before class.
+If you have questions, come to my office hours on Wednesday afternoon.
+
+Best regards,
+Dr. Chan

@@ -1,0 +1,14 @@
+Subject: Urgent: Your account has been suspended
+
+Dear Customer,
+
+We detected unusual activity on your account and it has been temporarily suspended.
+To restore access you must verify your account within 24 hours. Failure to do so will
+result in your account being permanently closed.
+
+Click here to confirm your identity and update your password immediately:
+http://192.0.2.45/secure/login.php
+
+Please have your card number and CVV ready.
+
+Security Team

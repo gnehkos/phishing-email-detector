@@ -1,0 +1,110 @@
+# Phishing Email Detection with Machine Learning
+
+A website where you paste an email and get **Phishing**, **Suspicious** or **Legitimate**, with the reasons.
+
+It combines two layers:
+1. **A machine learning model** trained on about 14,000 labelled emails. It reads the words, word pairs and
+   small letter chunks (so it also catches tricks like `p@ypal` and `verlfy`), plus 19 link and
+   security signals.
+2. **Security checks** a person can read: suspicious links, lookalike domains, link text that lies,
+   urgent or money language, and, if the full email source is pasted, SPF / DKIM / DMARC and
+   Reply-To checks.
+
+---
+
+## Get it running
+
+1. Install **Python 3** from python.org. During setup, tick **"Add Python to PATH"**.
+2. On this GitHub page click **Code > Download ZIP**, then unzip it (for example to the Desktop).
+3. Double-click **`app.py`**.
+
+A black window opens and the detector opens in your browser by itself.
+
+- **The first time** it installs what it needs and downloads the dataset (about 50 MB).
+  This takes 3-5 minutes and needs internet. After that it starts in a few seconds.
+- **Close the black window** to stop the detector.
+- If port 8000 is taken it uses the next free one; the black window shows the address.
+
+## Using the page
+
+- **Check**: checks the email in the box.
+- **Random email**: picks a random email from the dataset that the model **never saw while training**,
+  checks it, and shows the real label and whether the model got it right. Click it again and again
+  to test the model.
+- **Load an example**: our own test emails for the demo (made up, not from the dataset).
+- Under 15 words with no link, the page says **Not enough text** instead of guessing. In the training
+  data very short emails ("hello", "hi") are mostly spam fragments, so the model cannot judge them fairly.
+
+---
+
+## Folder
+
+| File | What it does |
+|---|---|
+| `app.py` + `templates/index.html` | The website |
+| `train.py` | Trains 3 models, compares them, saves the best one and the charts |
+| `features.py` | The link, content and header checks. Used by both the model and the website |
+| `setup_env.py` | Lets `app.py` and `train.py` start with a double-click (installs packages the first time) |
+| `samples/` | Test emails for the live demo |
+| `model/` | The trained model |
+| `results/` | Scores and charts for the slides |
+| `data/` | The dataset, downloaded automatically on the first run |
+
+## Show the training in class (optional)
+
+Double-click `train.py`. It retrains everything (1-3 minutes) and prints a comparison table of the
+3 models, how many phishing emails were caught and missed, how much each security signal matters,
+and the score for every email in `samples/`.
+
+## Results (3,498 test emails the model never saw)
+
+| Model | Accuracy | Precision | Recall | F1 |
+|---|---|---|---|---|
+| Naive Bayes (words) | 96.2% | 99.4% | 90.3% | 94.6% |
+| Logistic Regression (words + letters) | 99.1% | 98.5% | 99.1% | 98.8% |
+| **Hybrid (words + letters + link and security signals)** | **99.0%** | **98.3%** | **99.0%** | **98.7%** |
+
+Logistic Regression and the Hybrid are tied; the website uses the Hybrid because it also checks links.
+Charts: `results/model_comparison.png` and `results/confusion_matrix.png`.
+
+---
+
+## Demo order in class
+
+1. **Results table or chart**: the models that also read letter chunks catch far more phishing than
+   word-only Naive Bayes (recall 99% against 90%).
+2. **Example "phishing account suspended"**: Phishing. Read out the reasons (IP-address link,
+   urgency, asks for password and card).
+3. **Example "phishing lookalike link"**: the text shows `paypal.com` but the link goes to
+   `paypa1-...top`. Explain lookalike domains.
+4. **Example "legit meeting"**: Legitimate. The model does not flag everything.
+5. **Example "evasion rewrite"**: the attack link written as a normal message between classmates.
+   The machine learning score drops to about 9%, so **the attacker fooled the model**. But the security
+   checks still catch the IP-address link, so the verdict is Suspicious. This is defense in depth.
+6. **Example "spoofed headers"**: a full email source. SPF, DKIM and DMARC all fail and replies go to
+   a Gmail address. These checks come from email security protocols, not from machine learning.
+7. **Random email**, a few times: real emails from the test set, with the real label shown.
+
+## Things to say about the limits
+
+- The model recognises patterns; it does not understand language. Nonsense text still gets a score.
+- The dataset is mostly older emails (2000s spam and mailing lists). A high test score does not prove
+  it works as well on today's emails.
+- Ordinary commercial emails (order and delivery notices) can look like spam to it.
+- Attackers can rewrite the wording to fool the model (demo step 5).
+- Machine learning is one layer. Real protection also needs SPF / DKIM / DMARC, MFA and user training.
+- Future work: connect to a real inbox, a "report phishing" button that feeds new training data,
+  live link blocklists, attachment scanning, a transformer model such as BERT.
+
+## If something goes wrong
+
+- **Double-clicking `app.py` opens an editor instead of running**: right-click it > Open with > Python.
+- **`python` not found / nothing happens**: reinstall Python and tick "Add Python to PATH".
+- **Setup failed**: check the internet connection, then double-click `app.py` again.
+- **Port in use**: another copy is still running. Close its black window.
+- **Never click the links in the sample emails.** They use reserved test addresses and made-up domains.
+
+## Dataset
+
+"Phishing Email Detection" dataset (Kaggle), downloaded from its public mirror on Hugging Face:
+`zefang-liu/phishing-email-dataset`. It is not stored in this repository.

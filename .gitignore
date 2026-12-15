@@ -1,0 +1,7 @@
+# made on each computer by the first run
+venv/
+__pycache__/
+*.pyc
+
+# the dataset is downloaded automatically (see train.py), not stored here
+data/

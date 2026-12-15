@@ -1,0 +1,26 @@
+Delivered-To: student@university.edu
+Received: from mail.cheap-hosting.example (mail.cheap-hosting.example [198.51.100.23])
+        by mx.university.edu with ESMTP id a1b2c3; Mon, 14 Dec 2026 08:12:44 +0700
+Authentication-Results: mx.university.edu;
+       spf=fail (domain of security@paypal.com does not designate 198.51.100.23 as permitted sender) smtp.mailfrom=security@paypal.com;
+       dkim=fail header.i=@paypal.com;
+       dmarc=fail (p=REJECT) header.from=paypal.com
+Return-Path: <bounce@cheap-hosting.example>
+From: "PayPal Security" <security@paypal.com>
+Reply-To: paypal.support.team@gmail.com
+To: student@university.edu
+Subject: Action required: confirm your account details
+Date: Mon, 14 Dec 2026 08:12:40 +0700
+Message-ID: <5f2a91@cheap-hosting.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+Dear PayPal user,
+
+We were unable to verify your account information. Please confirm your account
+details within 24 hours to avoid suspension:
+
+http://paypal.account-verify.xyz/confirm
+
+Thank you,
+PayPal Security
