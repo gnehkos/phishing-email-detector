@@ -5,17 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Phishing Email Detector</title>
 <style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
   body { margin: 0; font: 16px/1.5 "Segoe UI", Arial, sans-serif; color: #111; background: #fff; }
-  .page { max-width: 720px; margin: 40px auto; padding: 0 20px; }
-  h1 { font-size: 24px; margin: 0 0 4px; }
-  .sub { color: #666; margin: 0 0 20px; }
-  textarea { width: 100%; box-sizing: border-box; height: 260px; padding: 10px; font: 14px/1.5 Consolas, monospace; border: 1px solid #bbb; }
+  /* one screen: header, two columns that fill the rest, small footer; boxes scroll inside */
+  .page { height: 100vh; display: flex; flex-direction: column; padding: 20px 28px 12px; max-width: 1400px; margin: 0 auto; }
+  header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+  h1 { font-size: 22px; margin: 0; }
+  .sub { color: #666; margin: 0; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  .left { display: flex; flex-direction: column; min-height: 0; }
+  textarea { flex: 1; min-height: 0; width: 100%; padding: 10px; font: 14px/1.5 Consolas, monospace; border: 1px solid #bbb; resize: none; }
+  #result { min-height: 0; overflow-y: auto; border-left: 1px solid #ddd; padding-left: 28px; }
+  .placeholder { color: #999; margin-top: 4px; }
   .actions { display: flex; gap: 12px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  @media (max-width: 800px) {
+    .page { height: auto; }
+    main { grid-template-columns: 1fr; }
+    textarea { height: 240px; flex: none; }
+    #result { border-left: 0; padding-left: 0; border-top: 1px solid #ddd; padding-top: 16px; }
+  }
   button { font: inherit; padding: 8px 22px; background: #111; color: #fff; border: 1px solid #111; cursor: pointer; }
   button.second { background: #fff; color: #111; }
   button:disabled { opacity: .5; cursor: wait; }
   select { font: inherit; padding: 7px; border: 1px solid #bbb; background: #fff; }
-  hr { border: 0; border-top: 1px solid #ddd; margin: 28px 0; }
   .verdict { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
   .verdict b { font-size: 28px; }
   .verdict span { color: #666; }
@@ -26,22 +39,27 @@
   ul { margin: 0; padding-left: 20px; }
   li { margin: 4px 0; word-break: break-word; }
   .muted { color: #666; }
-  footer { margin-top: 48px; font-size: 13px; color: #888; }
+  footer { margin-top: 10px; font-size: 13px; color: #888; }
 </style>
 </head>
 <body>
 <div class="page">
-  <h1>Phishing Email Detector</h1>
-  <p class="sub">Paste an email and press Check, or press Random email.</p>
+  <header>
+    <h1>Phishing Email Detector</h1>
+    <p class="sub">Paste an email and press Check, or press Random email.</p>
+  </header>
 
-  <textarea id="email" placeholder="Paste the email here..."></textarea>
-  <div class="actions">
-    <button id="check" disabled>Loading model...</button>
-    <button id="random" class="second" disabled>Random email</button>
-    <select id="examples"><option value="">Load an example...</option></select>
-  </div>
-
-  <div id="result"></div>
+  <main>
+    <div class="left">
+      <textarea id="email" placeholder="Paste the email here..."></textarea>
+      <div class="actions">
+        <button id="check" disabled>Loading model...</button>
+        <button id="random" class="second" disabled>Random email</button>
+        <select id="examples"><option value="">Load an example...</option></select>
+      </div>
+    </div>
+    <div id="result"><p class="placeholder">The result appears here.</p></div>
+  </main>
 
   <footer id="footer"></footer>
 </div>
@@ -60,7 +78,8 @@
 
   function show(r) {
     const box = $("result");
-    box.replaceChildren(el("hr"));
+    box.replaceChildren();
+    box.scrollTop = 0;
     if (r.verdict === "unclear") {
       const v = el("div", { class: "verdict" });
       v.append(el("b", { class: "unclear" }, "Not enough text"));
@@ -97,7 +116,7 @@
 
   function runCheck() {
     const text = $("email").value;
-    if (!text.trim()) { $("result").replaceChildren(); return; }
+    if (!text.trim()) { $("result").replaceChildren(el("p", { class: "placeholder" }, "The result appears here.")); return; }
     show(Detector.check(text, model));
   }
 
@@ -110,8 +129,8 @@
     const [text, label] = pool[Math.floor(Math.random() * pool.length)];
     $("email").value = text;
     truth = label;
+    $("email").scrollTop = 0;
     runCheck();
-    window.scrollTo({ top: $("result").offsetTop - 20, behavior: "smooth" });
   }
 
   $("check").onclick = runCheck;
