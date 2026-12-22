@@ -16,9 +16,13 @@
   main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
   .left { display: flex; flex-direction: column; min-height: 0; }
   textarea { flex: 1; min-height: 0; width: 100%; padding: 10px; font: 14px/1.5 Consolas, monospace; border: 1px solid #bbb; resize: none; }
+  textarea.drop { border: 1px dashed #111; background: #f7f7f7; }
   #result { min-height: 0; overflow-y: auto; border-left: 1px solid #ddd; padding-left: 28px; }
   .placeholder { color: #999; margin-top: 4px; }
   .actions { display: flex; gap: 12px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  .files { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 14px; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #bbb; padding: 1px 2px 1px 10px; }
+  .chip button { padding: 0 8px; background: none; color: #666; border: 0; font-size: 18px; line-height: 1; }
   @media (max-width: 800px) {
     .page { height: auto; }
     main { grid-template-columns: 1fr; }
@@ -44,6 +48,13 @@
   .check ul { margin: 4px 0 0; }
   .tag { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; padding-top: 3px; }
   .tag.ok { color: #080; } .tag.warn { color: #b36b00; } .tag.bad { color: #c00; } .tag.info { color: #888; }
+  .file { padding: 10px 0; border-top: 1px solid #eee; }
+  .file p { margin: 0; }
+  .file ul { list-style: none; padding: 0; margin: 6px 0 0; }
+  .file li { display: grid; grid-template-columns: 96px 1fr; gap: 12px; }
+  .hash { margin-top: 6px !important; font-size: 12px; color: #888; word-break: break-all; }
+  .hash a { color: #555; }
+  .note { font-size: 13px; color: #888; margin-top: 10px; }
   footer { margin-top: 10px; font-size: 13px; color: #888; }
 </style>
 </head>
@@ -51,17 +62,20 @@
 <div class="page">
   <header>
     <h1>Phishing Email Detector</h1>
-    <p class="sub">Paste an email and press Check, or press Random email.</p>
+    <p class="sub">Paste an email and press Check, or attach a file to check it.</p>
   </header>
 
   <main>
     <div class="left">
-      <textarea id="email" placeholder="Paste the email here..."></textarea>
+      <textarea id="email" placeholder="Paste the email here, or drop a file here..."></textarea>
       <div class="actions">
         <button id="check" disabled>Loading model...</button>
         <button id="random" class="second" disabled>Random email</button>
+        <button id="attach" class="second">Attach file</button>
+        <input type="file" id="picker" multiple hidden>
         <select id="examples"><option value="">Load an example...</option></select>
       </div>
+      <div id="files" class="files" hidden></div>
     </div>
     <div id="result"><p class="placeholder">The result appears here.</p></div>
   </main>
@@ -69,10 +83,11 @@
   <footer id="footer"></footer>
 </div>
 
-<script src="detector.js?v=ea1e680de0"></script>
+<script src="detector.js?v=23dc15ca0b"></script>
+<script src="filecheck.js?v=23dc15ca0b"></script>
 <script>
   const $ = (id) => document.getElementById(id);
-  let model = null, samples = {}, pool = null, truth = "";
+  let model = null, samples = {}, pool = null, truth = "", attached = [], runId = 0;
 
   function el(tag, attrs, text) {
     const node = document.createElement(tag);
@@ -80,15 +95,91 @@
     if (text !== undefined) node.textContent = text;
     return node;
   }
+  const sizeText = (n) => n < 1024 ? n + " bytes" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : (n / 1048576).toFixed(1) + " MB";
 
+  // ---------- attached files ----------
+  const FILE_LABEL = { dangerous: "Dangerous", suspicious: "Suspicious", clean: "No threats found" };
+  const FILE_CLASS = { dangerous: "phishing", suspicious: "suspicious", clean: "legitimate" };
+  const FIND_TAG = { high: ["bad", "Danger"], medium: ["warn", "Warning"], info: ["info", "Note"] };
+
+  function renderChips() {
+    const box = $("files");
+    box.replaceChildren();
+    box.hidden = !attached.length;
+    attached.forEach((f, i) => {
+      const chip = el("span", { class: "chip" });
+      const x = el("button", { title: "Remove", "aria-label": "Remove " + f.name }, "\u00d7");
+      x.onclick = () => { attached.splice(i, 1); renderChips(); runCheck(); };
+      chip.append(el("span", {}, f.name + " (" + sizeText(f.bytes.length) + ")"), x);
+      box.append(chip);
+    });
+  }
+
+  async function addFiles(list) {
+    for (const file of list) {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (/\.eml$/i.test(file.name)) {   // a saved email: show its source, its attachments are checked too
+        $("email").value = new TextDecoder().decode(bytes);
+        truth = "";
+      } else {
+        attached.push({ name: file.name, bytes });
+      }
+    }
+    renderChips();
+    runCheck();
+  }
+
+  function fileBlocks(reports, box) {
+    for (const a of reports) {
+      const div = el("div", { class: "file" });
+      const head = el("div", { class: "verdict" });
+      head.append(el("b", { style: "font-size:16px" }, a.name), el("span", { class: FILE_CLASS[a.verdict] }, FILE_LABEL[a.verdict]));
+      div.append(head, el("p", { class: "muted" }, `Real type: ${a.type}, ${sizeText(a.size)}`));
+      const ul = el("ul");
+      for (const [sev, msg] of a.findings) {
+        const li = el("li");
+        li.append(el("span", { class: "tag " + FIND_TAG[sev][0] }, FIND_TAG[sev][1]), el("span", {}, msg));
+        ul.append(li);
+      }
+      if (!a.findings.length) ul.append(el("li", {}, "Nothing risky found in the name, the real type or the content."));
+      div.append(ul);
+      const hash = el("p", { class: "hash" }, "SHA-256 " + a.sha256 + " ");
+      hash.append(el("a", { href: "https://www.virustotal.com/gui/file/" + a.sha256, target: "_blank", rel: "noopener" }, "Look it up on VirusTotal"));
+      div.append(hash);
+      box.append(div);
+    }
+    box.append(el("p", { class: "note" }, "Files are checked inside your browser and never uploaded. " +
+      "This finds the tricks attackers use (fake endings, macros, scripts, hidden files, bad links); it is not a virus scan."));
+  }
+
+  function showFiles(reports) {
+    const box = $("result");
+    box.replaceChildren();
+    box.scrollTop = 0;
+    const worst = reports.some((a) => a.verdict === "dangerous") ? "dangerous"
+      : reports.some((a) => a.verdict === "suspicious") ? "suspicious" : "clean";
+    const v = el("div", { class: "verdict" });
+    v.append(el("b", { class: FILE_CLASS[worst] }, FILE_LABEL[worst]), el("span", {}, "File check"));
+    const why = {
+      dangerous: "Do not open this file. It uses tricks that attackers use to run code or steal passwords.",
+      suspicious: "Warning signs were found. Only open it if you trust the sender and expected this file.",
+      clean: "No attack tricks were found in the name, the real file type or the content.",
+    };
+    box.append(v, el("p", { class: "why" }, why[worst]));
+    fileBlocks(reports, box);
+  }
+
+  // ---------- email result ----------
   function show(r) {
     const box = $("result");
     box.replaceChildren();
     box.scrollTop = 0;
+    const files = r.attachments || [];
     if (r.verdict === "unclear") {
       const v = el("div", { class: "verdict" });
       v.append(el("b", { class: "unclear" }, "Not enough text"));
       box.append(v, el("p", { class: "why" }, r.explanation));
+      if (files.length) { box.append(el("h2", {}, "Attachments")); fileBlocks(files, box); }
       return;
     }
     const v = el("div", { class: "verdict" });
@@ -122,13 +213,23 @@
       row.append(body);
       box.append(row);
     }
+    if (files.length) { box.append(el("h2", {}, "Attachments")); fileBlocks(files, box); }
   }
 
-  function runCheck() {
+  async function runCheck() {
     const text = $("email").value;
-    if (!text.trim()) { $("result").replaceChildren(el("p", { class: "placeholder" }, "The result appears here.")); return; }
+    const token = ++runId;
+    if (!text.trim() && !attached.length) { $("result").replaceChildren(el("p", { class: "placeholder" }, "The result appears here.")); return; }
     try {
-      show(Detector.check(text, model));
+      let r = null, files = attached.slice();
+      if (text.trim()) {
+        r = Detector.check(text, model);
+        files = files.concat(Detector.attachmentsOf(text));
+      }
+      const reports = await Promise.all(files.map((f) => FileCheck.inspect(f.name, f.bytes, Detector)));
+      if (token !== runId) return;  // a newer check started meanwhile
+      if (r) show(Detector.addAttachments(r, reports));
+      else showFiles(reports);
     } catch (err) {
       $("result").replaceChildren(el("p", { class: "phishing" },
         "Something went wrong: " + err.message + ". Press Ctrl+F5 to reload the page."));
@@ -138,41 +239,71 @@
   async function randomEmail() {
     if (!pool) {
       $("random").disabled = true;
-      pool = await (await fetch("random.json?v=ea1e680de0")).json();
+      pool = await (await fetch("random.json?v=23dc15ca0b")).json();
       $("random").disabled = false;
     }
     const [text, label] = pool[Math.floor(Math.random() * pool.length)];
     $("email").value = text;
     truth = label;
+    attached = [];
+    renderChips();
     $("email").scrollTop = 0;
     runCheck();
   }
 
   $("check").onclick = runCheck;
   $("random").onclick = randomEmail;
+  $("attach").onclick = () => $("picker").click();
+  $("picker").onchange = (e) => { addFiles([...e.target.files]); e.target.value = ""; };
   $("email").oninput = () => { truth = ""; };
-  $("examples").onchange = (e) => {
-    if (!e.target.value) return;
-    $("email").value = samples[e.target.value];
-    truth = "";
+  for (const name of ["dragenter", "dragover"]) {
+    document.addEventListener(name, (e) => { e.preventDefault(); $("email").classList.add("drop"); });
+  }
+  document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) $("email").classList.remove("drop"); });
+  document.addEventListener("drop", (e) => {
+    e.preventDefault();
+    $("email").classList.remove("drop");
+    if (e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]);
+  });
+  $("examples").onchange = async (e) => {
+    const value = e.target.value;
     e.target.value = "";
+    if (value.startsWith("e:")) {
+      $("email").value = samples[value.slice(2)];
+      truth = "";
+      attached = [];
+      renderChips();
+    } else if (value.startsWith("f:")) {
+      const name = value.slice(2);
+      const bytes = new Uint8Array(await (await fetch("attachments/" + encodeURIComponent(name))).arrayBuffer());
+      $("email").value = "";
+      truth = "";
+      attached = [{ name, bytes }];
+      renderChips();
+      runCheck();
+    }
   };
 
   (async () => {
     try {
-      const [m, s] = await Promise.all([fetch("model.json?v=ea1e680de0").then((r) => r.json()),
-                                        fetch("samples.json?v=ea1e680de0").then((r) => r.json())]);
+      const [m, s, f] = await Promise.all([fetch("model.json?v=23dc15ca0b").then((r) => r.json()),
+                                           fetch("samples.json?v=23dc15ca0b").then((r) => r.json()),
+                                           fetch("attachments.json?v=23dc15ca0b").then((r) => r.json())]);
       model = Detector.prepare(m);
       samples = s;
+      const emails = el("optgroup", { label: "Example emails" });
       for (const name of Object.keys(samples)) {
-        $("examples").append(el("option", { value: name }, name.split(".")[0].slice(3).replaceAll("_", " ")));
+        emails.append(el("option", { value: "e:" + name }, name.split(".")[0].slice(3).replaceAll("_", " ")));
       }
+      const files = el("optgroup", { label: "Example attachments" });
+      for (const name of f) files.append(el("option", { value: "f:" + name }, name));
+      $("examples").append(emails, files);
       $("check").textContent = "Check";
       $("check").disabled = false;
       $("random").disabled = false;
       const acc = Math.round(model.metrics.accuracy * 1000) / 10;
       $("footer").textContent = `Model: ${model.name}. Test accuracy ${acc}% on emails it never saw. ` +
-        "Runs entirely in your browser: nothing you paste is sent anywhere.";
+        "Runs entirely in your browser: nothing you paste or attach is sent anywhere.";
     } catch (e) {
       $("check").textContent = "Could not load the model";
     }

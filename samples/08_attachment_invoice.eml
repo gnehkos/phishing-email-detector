@@ -1,0 +1,32 @@
+From: "Accounts Payable" <accounts@quick-invoices.example>
+To: student@university.edu
+Subject: Invoice 2026-0313 overdue
+Date: Mon, 21 Dec 2026 09:14:02 +0700
+Message-ID: <a81c2@quick-invoices.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="==demo-boundary=="
+
+--==demo-boundary==
+Content-Type: text/plain; charset="utf-8"
+
+Hello,
+
+Please find attached the invoice for the March order. Payment is overdue and must be made
+within 48 hours to avoid a late fee. Open the attached invoice to see the amount and the
+bank details.
+
+Kind regards,
+Accounts Payable
+
+--==demo-boundary==
+Content-Type: application/octet-stream; name="Invoice_2026.pdf.exe"
+Content-Disposition: attachment; filename="Invoice_2026.pdf.exe"
+Content-Transfer-Encoding: base64
+
+TVqQAAMAAAAKSEFSTUxFU1MgREVNTyBGSUxFIGZvciB0aGUgcGhpc2hpbmcgZGV0ZWN0b3IgY2xh
+c3MgcHJvamVjdC4KSXQgb25seSBzdGFydHMgd2l0aCB0aGUgdHdvIGxldHRlcnMgTVosIGxpa2Ug
+ZXZlcnkgV2luZG93cyBwcm9ncmFtLCBzbyB0aGUgY2hlY2tlciBzZWVzIGEgcHJvZ3JhbS4KSXQg
+Y29udGFpbnMgbm8gY29kZSBhbmQgY2Fubm90IHJ1bi4KAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==
+
+--==demo-boundary==--

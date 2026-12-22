@@ -6,6 +6,10 @@ Run after train.py (train.py also runs it automatically). Makes:
   docs/model.json     word / letter-chunk weights, signal weights, settings
   docs/samples.json   the demo emails from samples/
   docs/random.json    emails from the test set the model never saw, for the Random button
+  docs/attachments/   the demo attachments from samples/attachments/ (+ attachments.json, their names)
+
+  python export_web.py --samples   only refresh the demo emails and attachments (no model needed)
+  python export_web.py --stamp     only refresh the version stamp in docs/index.html
 """
 import json
 import random
@@ -85,7 +89,7 @@ def stamp_version():
     import hashlib
     import re
     h = hashlib.sha1()
-    for name in ("detector.js", "model.json", "samples.json", "random.json"):
+    for name in ("detector.js", "filecheck.js", "model.json", "samples.json", "random.json", "attachments.json"):
         h.update((DOCS / name).read_bytes())
     version = h.hexdigest()[:10]
     page = DOCS / "index.html"
@@ -95,19 +99,40 @@ def stamp_version():
     print(f"  docs/index.html    version {version}")
 
 
+def export_samples():
+    """Demo emails -> docs/samples.json; demo attachments -> docs/attachments/ + attachments.json."""
+    import shutil
+    samples = {p.name: p.read_text(encoding="utf-8")
+               for p in sorted((HERE / "samples").iterdir()) if p.suffix in (".txt", ".eml")}
+    (DOCS / "samples.json").write_text(json.dumps(samples, ensure_ascii=False), encoding="utf-8")
+    src, dst = HERE / "samples" / "attachments", DOCS / "attachments"
+    if dst.exists():
+        shutil.rmtree(dst)
+    dst.mkdir()
+    names = []
+    for f in sorted(src.iterdir()) if src.exists() else []:
+        if f.is_file():
+            shutil.copyfile(f, dst / f.name)
+            names.append(f.name)
+    (DOCS / "attachments.json").write_text(json.dumps(names, ensure_ascii=False), encoding="utf-8")
+    print(f"  docs/samples.json  {len(samples)} emails;  docs/attachments/  {len(names)} files")
+
+
 def main():
     if "--stamp" in sys.argv:  # only refresh the version after editing docs/ by hand
         stamp_version()
         return
     DOCS.mkdir(exist_ok=True)
+    if "--samples" in sys.argv:
+        export_samples()
+        stamp_version()
+        return
     model = export_model()
     (DOCS / "model.json").write_text(json.dumps(model, separators=(",", ":")), encoding="utf-8")
-    samples = {p.name: p.read_text(encoding="utf-8")
-               for p in sorted((HERE / "samples").iterdir()) if p.suffix in (".txt", ".eml")}
-    (DOCS / "samples.json").write_text(json.dumps(samples, ensure_ascii=False), encoding="utf-8")
+    export_samples()
     pool = export_random()
     (DOCS / "random.json").write_text(json.dumps(pool, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    for name in ("model.json", "samples.json", "random.json"):
+    for name in ("model.json", "random.json"):
         print(f"  docs/{name:<13} {(DOCS / name).stat().st_size / 1e6:.1f} MB")
     stamp_version()
 

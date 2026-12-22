@@ -441,6 +441,67 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Attached files inside a pasted email source (check_file.py: attachments_of_eml)
+  // ---------------------------------------------------------------------------
+  function filenameOf(part) {
+    const pick = (header, key) => {
+      const value = part.get(header);
+      const star = value.match(new RegExp(key + "\\*=(?:[^']*'[^']*')?\"?([^\";]+)\"?", "i"));
+      if (star) { try { return decodeURIComponent(star[1]); } catch (e) { return star[1]; } }
+      const m = value.match(new RegExp("(?:^|;)\\s*" + key + "=\"?([^\";]+)\"?", "i"));
+      return m ? m[1].trim() : "";
+    };
+    return pick("content-disposition", "filename") || pick("content-type", "name");
+  }
+
+  function collectAttachments(msg, out) {
+    const ctype = (msg.get("content-type") || "text/plain").toLowerCase();
+    if (ctype.startsWith("multipart/")) {
+      const boundary = (msg.get("content-type").match(/boundary="?([^";]+)"?/i) || [])[1];
+      if (!boundary) return;
+      for (const piece of msg.body.split("--" + boundary).slice(1)) {
+        if (piece.startsWith("--")) break;
+        collectAttachments(parseMessage(piece.replace(/^\n/, "")), out);
+      }
+      return;
+    }
+    const name = filenameOf(msg);
+    if (!name) return;
+    const enc = msg.get("content-transfer-encoding").toLowerCase().trim();
+    let bytes;
+    try {
+      if (enc === "base64") bytes = Uint8Array.from(atob(msg.body.replace(/\s+/g, "")), (c) => c.charCodeAt(0));
+      else if (enc === "quoted-printable") bytes = qpBytes(msg.body);
+      else bytes = new TextEncoder().encode(msg.body);
+    } catch (e) { bytes = new Uint8Array(0); }
+    out.push({ name, bytes });
+  }
+
+  function attachmentsOf(raw) {
+    if (!looksLikeSource(raw)) return [];
+    const out = [];
+    collectAttachments(parseMessage(raw.replace(/^\s+/, "")), out);
+    return out.slice(0, 20);
+  }
+
+  // Add the file reports (filecheck.js) to an email result. A dangerous attachment makes the
+  // whole email dangerous, whatever its wording says.
+  function addAttachments(r, reports) {
+    r.attachments = reports;
+    for (const a of reports) {
+      for (const [sev, msg] of a.findings) if (sev !== "info") r.flags.push(["Attachments", sev, `${a.name}: ${msg}`]);
+    }
+    if (reports.some((a) => a.verdict === "dangerous")) {
+      r.verdict = "phishing";
+      r.explanation = "An attachment is dangerous. Do not open it.";
+    } else if (reports.some((a) => a.verdict === "suspicious") && (r.verdict === "legitimate" || r.verdict === "unclear")) {
+      r.verdict = "suspicious";
+      r.explanation = "An attachment has warning signs. Only open it if you expected it.";
+    }
+    return r;
+  }
+
+  // ---------------------------------------------------------------------------
   // The model: TF-IDF words + letter chunks + signals -> logistic regression
   // ---------------------------------------------------------------------------
   function prepare(model) {
@@ -600,7 +661,7 @@
     const content = group("Content");
     if (!content.length) {
       checks.push({ title: "Pressure and requests", status: "ok", items: [],
-        detail: "No urgent threats, no requests for passwords or payment, no prize or money bait, no risky files." });
+        detail: "No urgent threats, no requests for passwords or payment, no prize or money bait, no risky file names in the text." });
     } else {
       checks.push({ title: "Pressure and requests", status: worst(content), detail: "Found:", items: content.map((f) => f[2]) });
     }
@@ -620,21 +681,42 @@
       }
     }
 
+    // 5. attached files (filecheck.js)
+    const files = r.attachments || [];
+    const fileWord = { dangerous: "dangerous", suspicious: "warning signs", clean: "no threats found" };
+    if (!files.length) {
+      checks.push({ title: "Attachments", status: "info", items: [],
+        detail: "No attachment. Use Attach file, or paste the full email source with its attachments." });
+    } else {
+      const status = files.some((a) => a.verdict === "dangerous") ? "bad"
+        : files.some((a) => a.verdict === "suspicious") ? "warn" : "ok";
+      checks.push({ title: "Attachments", status, detail: `${plural(files.length, "file")} checked (details below):`,
+        items: files.map((a) => `${a.name} (${a.type}): ${fileWord[a.verdict]}`) });
+    }
+
     // summary sentence
+    const badFiles = files.filter((a) => a.verdict === "dangerous").map((a) => a.name);
+    const warnFiles = files.filter((a) => a.verdict === "suspicious").map((a) => a.name);
+    const emailHigh = r.flags.filter((f) => f[1] === "high" && f[0] !== "Attachments").length;
     let summary;
-    if (r.verdict === "phishing") {
+    if (badFiles.length) {
+      summary = `The attachment ${badFiles.join(", ")} ${badFiles.length === 1 ? "is" : "are"} dangerous. Do not open ${badFiles.length === 1 ? "it" : "them"}.` +
+        (r.prob >= 0.7 ? " The wording also matches phishing emails." : "");
+    } else if (r.verdict === "suspicious" && r.prob < 0.4 && !emailHigh && warnFiles.length) {
+      summary = `The wording looks normal, but the attachment ${warnFiles.join(", ")} has warning signs. Only open it if you expected it.`;
+    } else if (r.verdict === "phishing") {
       summary = "The wording strongly matches phishing emails" + (signs ? ` and ${plural(signs, "warning sign")} ${signs === 1 ? "was" : "were"} found.` : ".");
     } else if (r.verdict === "suspicious" && r.prob >= 0.4) {
       summary = "The model is unsure about the wording" + (signs ? ` and ${plural(signs, "warning sign")} ${signs === 1 ? "was" : "were"} found.` : ". Be careful with it.");
     } else if (r.verdict === "suspicious") {
-      summary = `The wording looks normal, but ${plural(high, "high-risk sign")} ${high === 1 ? "was" : "were"} found. Do not click the links.`;
+      summary = `The wording looks normal, but ${plural(emailHigh, "high-risk sign")} ${emailHigh === 1 ? "was" : "were"} found. Do not click the links.`;
     } else {
       summary = "The wording reads like normal email and " + (signs ? "only minor warnings were found." : "no warning signs were found.");
     }
     return { summary, checks };
   }
 
-  const API = { prepare, normalize, analyze, splitSource, predict, check, explain, countWords };
+  const API = { prepare, normalize, analyze, splitSource, predict, check, explain, countWords, attachmentsOf, addAttachments };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else root.Detector = API;
 })(typeof window !== "undefined" ? window : globalThis);
