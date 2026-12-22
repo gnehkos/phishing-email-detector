@@ -83,8 +83,8 @@
   <footer id="footer"></footer>
 </div>
 
-<script src="detector.js?v=23dc15ca0b"></script>
-<script src="filecheck.js?v=23dc15ca0b"></script>
+<script src="detector.js?v=f6761af78c"></script>
+<script src="filecheck.js?v=f6761af78c"></script>
 <script>
   const $ = (id) => document.getElementById(id);
   let model = null, samples = {}, pool = null, truth = "", attached = [], runId = 0;
@@ -239,7 +239,7 @@
   async function randomEmail() {
     if (!pool) {
       $("random").disabled = true;
-      pool = await (await fetch("random.json?v=23dc15ca0b")).json();
+      pool = await (await fetch("random.json?v=f6761af78c")).json();
       $("random").disabled = false;
     }
     const [text, label] = pool[Math.floor(Math.random() * pool.length)];
@@ -286,9 +286,9 @@
 
   (async () => {
     try {
-      const [m, s, f] = await Promise.all([fetch("model.json?v=23dc15ca0b").then((r) => r.json()),
-                                           fetch("samples.json?v=23dc15ca0b").then((r) => r.json()),
-                                           fetch("attachments.json?v=23dc15ca0b").then((r) => r.json())]);
+      const [m, s, f] = await Promise.all([fetch("model.json?v=f6761af78c").then((r) => r.json()),
+                                           fetch("samples.json?v=f6761af78c").then((r) => r.json()),
+                                           fetch("attachments.json?v=f6761af78c").then((r) => r.json())]);
       model = Detector.prepare(m);
       samples = s;
       const emails = el("optgroup", { label: "Example emails" });

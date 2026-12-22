@@ -674,7 +674,11 @@
     } else {
       const a = r.header.auth;
       const auth = `SPF ${a.spf}, DKIM ${a.dkim}, DMARC ${a.dmarc}`.toUpperCase();
-      if (!sender.length) {
+      const unverified = a.spf === "none" && a.dkim === "none" && a.dmarc === "none";
+      if (!sender.length && unverified) {
+        checks.push({ title: "Sender", status: "info", items: [],
+          detail: `${auth}. The headers have no authentication results, so the sender ${r.header.from} cannot be verified.` });
+      } else if (!sender.length) {
         checks.push({ title: "Sender", status: "ok", items: [], detail: `${auth}. The sender ${r.header.from} looks genuine.` });
       } else {
         checks.push({ title: "Sender", status: worst(sender), detail: `${auth}. Problems found:`, items: sender.map((f) => f[2]) });
