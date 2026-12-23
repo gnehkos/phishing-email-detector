@@ -123,6 +123,7 @@
         truth = "";
       } else {
         attached.push({ name: file.name, bytes });
+        truth = "";   // the dataset label was for the email alone, not with this file
       }
     }
     renderChips();
@@ -184,7 +185,7 @@
     }
     const v = el("div", { class: "verdict" });
     v.append(el("b", { class: r.verdict }, r.verdict[0].toUpperCase() + r.verdict.slice(1)),
-             el("span", {}, (Math.round(r.prob * 1000) / 10) + "% phishing score"));
+             el("span", {}, "Wording score " + (Math.round(r.prob * 1000) / 10) + "%"));
     const e = Detector.explain(r);
     box.append(v, el("p", { class: "why" }, e.summary));
 
